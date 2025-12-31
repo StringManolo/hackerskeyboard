@@ -147,6 +147,11 @@ public class LatinIME extends InputMethodService implements
     static final int ASCII_SPACE = ' ';
     static final int ASCII_PERIOD = '.';
 
+    // Steno var
+    private boolean mStenoMode = false;
+    private long mSpaceDownTime = 0;
+    private java.util.StringBuilder mCurrentChord = new java.util.StringBuilder();
+
     // Contextual menu positions
     private static final int POS_METHOD = 0;
     private static final int POS_SETTINGS = 1;
@@ -433,6 +438,9 @@ public class LatinIME extends InputMethodService implements
         registerReceiver(mReceiver, filter);
         prefs.registerOnSharedPreferenceChangeListener(this);
         setNotification(mKeyboardNotification);
+
+        // Steno 
+        // mStenoManager = new StenoManager(this);
     }
 
     private int getKeyboardModeNum(int origMode, int override) {
@@ -1934,6 +1942,14 @@ public class LatinIME extends InputMethodService implements
     // Implementation of KeyboardViewListener
 
     public void onKey(int primaryCode, int[] keyCodes, int x, int y) {
+
+      // Steno
+      if (mStenoMode && primaryCode > 0 && primaryCode != LatinKeyboard.KEYCODE_SPACE) {
+        mCurrentChord.append((char) primaryCode);
+        return; // Block writting of chars (need to do it in smarter way to allow normal writting)
+    }
+
+
         long when = SystemClock.uptimeMillis();
         if (primaryCode != Keyboard.KEYCODE_DELETE
                 || when > mLastKeyTime + QUICK_PRESS) {
@@ -3119,6 +3135,12 @@ public class LatinIME extends InputMethodService implements
     }
 
     public void onPress(int primaryCode) {
+      
+      // Steno
+      if (primaryCode == LatinKeyboard.KEYCODE_SPACE) {
+        mSpaceDownTime = System.currentTimeMillis();
+      }
+
         InputConnection ic = getCurrentInputConnection();
         if (mKeyboardSwitcher.isVibrateAndSoundFeedbackRequired()) {
             vibrate();
@@ -3164,6 +3186,20 @@ public class LatinIME extends InputMethodService implements
     }
 
     public void onRelease(int primaryCode) {
+
+      // Steno
+      if (primaryCode == LatinKeyboard.KEYCODE_SPACE) {
+        long duration = System.currentTimeMillis() - mSpaceDownTime;
+        if (duration > 1000) { // 1 second
+          mStenoMode = !mStenoMode;
+          // delete the space
+          getCurrentInputConnection().deleteSurroundingText(1, 0);
+          Toast.makeText(this, mStenoMode ? "STENO: ON" : "STENO: OFF", Toast.LENGTH_SHORT).show();
+        }
+      }
+
+
+
         // Reset any drag flags in the keyboard
         ((LatinKeyboard) mKeyboardSwitcher.getInputView().getKeyboard())
                 .keyReleased();
